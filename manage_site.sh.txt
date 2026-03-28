@@ -1,0 +1,67 @@
+#!/bin/bash
+
+# 定義變數 (請確保路徑正確)
+INTRANET="/var/www/html/intranet"
+LIVE="/var/www/html/live"
+LOG_FILE="/var/log/site_management.log"
+
+while true; do
+    echo "----------------------------------------"
+    echo "website Management System - Admin Menu"
+    echo "----------------------------------------"
+    echo "1) Backup Intranet Site"
+    echo "2) Update Live Site(Sync Changes)"
+    echo "3) Generate/View Audit Report"
+    echo "4) Exit"
+    echo "----------------------------------------"
+    
+    read -p "please select an option[1-4]: " choice
+    
+    case "$choice" in
+        1)
+            echo "Action: Starting Backup..."
+            TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+            sudo tar -czf /var/www/html/backups/backup_$TIMESTAMP.tar.gz /var/www/html/intranet
+            echo "SUCCESS: Backup stored at /var/www/html/backups/backup_$TIMESTAMP.tar.gz"
+            ;;
+        2)
+            echo "Authorised Developer List"
+            DEVS=$(getent group sales | cut -d: -f4 | sed 's/,/ /g' )
+            PS3="Please select the developer performing this update: "
+            select DEV_NAME in $DEVS "Cancel"; do
+                if [ "$DEV_NAME" == "Cancel" ]; then
+                    echo "update cancelled"
+                    break
+                elif [ -n "$DEV_NAME" ]; then
+                    echo "Action: Updating Live Site as $DEV_NAME..."
+                    sudo rsync -av --delete $INTRANET/ $LIVE/
+                    TIMESTAMP=$(date "+%Y-%m-%d %H:%M:%S")
+                    echo "[$TIMESTAMP] Update by $DEV_NAME - Sync Intranet to Live" | sudo tee -a $LOG_FILE
+                    echo "SUCCESS: Live site has been updated."
+                    echo "SYSTEM LOCK: Transfer complete. Change logged for $DEV_NAME."
+                    break
+                else
+                    echo "Invalid selection."
+                fi
+            done
+            ;;
+        3)
+            echo "Site Management Audit Report"
+            if [ -f /var/log/site_management.log ]; then
+                echo "Displaying the last 10 activities."
+                echo "----------------------------------------"
+                tail -n 10 /var/log/site_management.log
+                echo "----------------------------------------"
+            else
+                echo "No log file found yet. Please perform an update first."
+            fi
+            ;;
+        4)
+            echo "Exiting system. Goodbye!"
+            exit 0
+            ;;
+        *)
+            echo "Invalid option. Please try again."
+            ;;
+    esac
+done
